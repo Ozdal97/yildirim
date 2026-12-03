@@ -803,6 +803,7 @@ impl DbPanel {
                 .title(format!("“{name}” bağlantısı silinsin mi?"))
                 .description("Veritabanındaki veriler etkilenmez; yalnızca kayıtlı bağlantı ayarı kaldırılır.")
                 .show_cancel(true)
+                .cancel_text("Vazgeç")
                 .ok_text("Sil")
                 .on_ok(move |_, _, cx| {
                     let conn_id = conn_id.clone();

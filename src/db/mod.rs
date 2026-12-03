@@ -28,11 +28,17 @@ pub use introspect::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Driver {
+    #[serde(alias = "postgres", alias = "postgresql", alias = "pg")]
     Postgres,
+    #[serde(alias = "mysql", alias = "mariadb")]
     MySql,
+    #[serde(alias = "sqlite", alias = "sqlite3")]
     Sqlite,
+    #[serde(alias = "redis")]
     Redis,
+    #[serde(alias = "mssql", alias = "sqlserver")]
     MsSql,
+    #[serde(alias = "rabbitmq", alias = "amqp")]
     RabbitMq,
 }
 

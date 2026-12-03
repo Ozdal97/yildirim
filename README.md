@@ -71,7 +71,7 @@ Projeler arayüzden (bağlantı formundaki *Proje* ve *Ortam* alanları) ya da `
 }
 ```
 
-`driver`: `Postgres`, `MySql`, `MsSql`, `Sqlite`, `Redis`, `RabbitMq` · `environment`: `local`, `test`, `prod` · `ssl`: `Disable`, `Prefer`, `Require`. Prod bağlantılar `"read_only": false` yazılmadıkça salt okunurdur.
+`driver`: `Postgres`, `MySql`, `MsSql`, `Sqlite`, `Redis`, `RabbitMq` · `environment`: `local`, `test`, `prod` · `ssl`: `Disable`, `Prefer`, `Require`. Prod bağlantılar `"read_only": false` yazılmadıkça salt okunurdur. Sürücü adları küçük harfle de yazılabilir (`postgres`, `mysql`, `sqlite`…).
 
 **SSH üzerinden erişim.** Yalnızca sunucu üzerinden erişilebilen (bastion, iç ağ, `127.0.0.1`'e bağlı) veritabanları için bağlantıya `ssh` ekleyin. Sistemin `ssh` istemcisi kullanıldığı için `~/.ssh/config` takma adları, anahtarlar ve ssh-agent olduğu gibi çalışır:
 
@@ -86,6 +86,7 @@ Projeler arayüzden (bağlantı formundaki *Proje* ve *Ortam* alanları) ya da `
 ### Canlı sunucu güvenliği
 
 - **Salt okunur mod:** PostgreSQL ve MySQL'de oturum sunucu tarafında salt okunur açılır; ayrıca tüm sürücülerde yazma ifadeleri (`UPDATE`, `DELETE`, `DROP`, `WITH … DELETE`, `EXPLAIN ANALYZE DELETE`, Redis `SET`/`DEL`/`FLUSHDB`, RabbitMQ `purge`/`publish`…) uygulama tarafında engellenir; tablo düzenleme kapanır.
+- **Canlıda yazma onayı:** salt okunur olmayan bir prod bağlantısında konsoldan `INSERT`/`UPDATE`/`DELETE` gibi bir yazma ifadesi çalıştırılınca önce ifadeler gösterilip onay istenir (varsayılan düğme *Vazgeç*); okuma sorguları sorulmadan çalışır. Tablo düzenlemelerinin gönderim penceresi de **CANLI** diye işaretlenir.
 - **Bağlantı yönetimi:** gezgin/tablo oturumları 10 dakika boşta kalırsa kapatılır; konsol sekmesi kapanınca çalışan sorgu **iptal edilip** bağlantı kapatılır; uygulama kapanırken bağlantılar sunucuya haber verilerek (`COM_QUIT`, `Terminate`) kapatılır.
 - **Kopan bağlantılar:** TCP keepalive (60 sn) açıktır; kopan oturum bir sonraki istekte otomatik yeniden açılır.
 - **SSH tüneli:** oturumla birlikte açılır ve kapanır; arkada süreç bırakmaz. Canlıya bağlanmak için mümkünse yalnız `SELECT` yetkili ayrı bir kullanıcı kullanın.

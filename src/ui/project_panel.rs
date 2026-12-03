@@ -254,7 +254,8 @@ impl ProjectPanel {
                     DialogButtonProps::default()
                         .ok_text("Tamam")
                         .cancel_text("İptal")
-                        .show_cancel(true),
+                        .show_cancel(true)
+                        .cancel_text("Vazgeç"),
                 )
                 .on_ok(move |_, _, cx| {
                     let name = input2.read(cx).value().trim().to_string();
@@ -362,6 +363,7 @@ impl ProjectPanel {
                 .title(format!("“{name}” çöp kutusuna taşınsın mı?"))
                 .description("Çöp kutusundan geri alabilirsiniz.")
                 .show_cancel(true)
+                .cancel_text("Vazgeç")
                 .ok_text("Çöpe Taşı")
                 .on_ok(move |_, _, cx| {
                     let path = path.clone();

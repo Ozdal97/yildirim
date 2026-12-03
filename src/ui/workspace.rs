@@ -408,6 +408,7 @@ impl Workspace {
                         .title(format!("“{name}” kaydedilsin mi?"))
                         .description("Kaydetmezseniz değişiklikler kaybolur.")
                         .show_cancel(true)
+                        .cancel_text("Vazgeç")
                         .ok_text("Kaydet")
                         .cancel_text("Kaydetme")
                         .on_ok(move |_, _, cx| {

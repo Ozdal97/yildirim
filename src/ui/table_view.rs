@@ -564,17 +564,21 @@ impl TableView {
             return;
         }
         let preview = statements.join(";\n") + ";";
+        let is_prod =
+            AppState::connection(cx, &self.conn_id).is_some_and(|c| c.environment.is_prod());
         let view = cx.entity();
         window.open_alert_dialog(cx, move |alert, _, _| {
             let view = view.clone();
             let statements = statements.clone();
             alert
                 .title(format!(
-                    "{} değişiklik veritabanına gönderilsin mi?",
+                    "{}{} değişiklik veritabanına gönderilsin mi?",
+                    if is_prod { "CANLI: " } else { "" },
                     statements.len()
                 ))
                 .description(preview.clone())
                 .show_cancel(true)
+                .cancel_text("Vazgeç")
                 .ok_text("Gönder")
                 .on_ok(move |_, _, cx| {
                     let statements = statements.clone();

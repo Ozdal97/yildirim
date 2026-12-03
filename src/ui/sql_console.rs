@@ -11,7 +11,9 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::resizable::{resizable_panel, v_resizable};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::table::{DataTable, TableEvent, TableState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex,
+};
 use gpui_kit::{
     AppContext as _, Context, ElementId, Entity, EventEmitter, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
@@ -61,6 +63,8 @@ pub struct SqlConsole {
     /// 0 = çıktı, 1.. = sonuç sekmeleri
     active_result: usize,
     running: bool,
+    /// Canlı yazma onayı verildi (tek çalıştırma için).
+    write_confirmed: bool,
     started: Option<Instant>,
     _run_task: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -151,6 +155,7 @@ impl SqlConsole {
             output: Vec::new(),
             active_result: 0,
             running: false,
+            write_confirmed: false,
             started: None,
             _run_task: Task::ready(()),
             _subscriptions: vec![sub],
@@ -332,6 +337,48 @@ impl SqlConsole {
                     cx.notify();
                     return;
                 }
+            }
+        }
+        // Yazılabilir canlı bağlantıda yazma ifadeleri önce onaylanır.
+        if cfg.environment.is_prod() && !cfg.read_only && !self.write_confirmed {
+            let writes: Vec<String> = statements
+                .iter()
+                .filter(|s| crate::db::guard::check_read_only(cfg.driver, s).is_err())
+                .cloned()
+                .collect();
+            if !writes.is_empty() {
+                let preview: String = writes
+                    .iter()
+                    .map(|s| s.chars().take(300).collect::<String>())
+                    .collect::<Vec<_>>()
+                    .join(";\n\n");
+                let view = cx.entity();
+                let all = statements.clone();
+                let title = format!(
+                    "CANLI veritabanında {} yazma ifadesi çalıştırılsın mı? ({})",
+                    writes.len(),
+                    cfg.display_name()
+                );
+                window.open_alert_dialog(cx, move |alert, _, _| {
+                    let view = view.clone();
+                    let all = all.clone();
+                    alert
+                        .title(title.clone())
+                        .description(preview.clone())
+                        .show_cancel(true)
+                        .cancel_text("Vazgeç")
+                        .ok_text("Canlıda Çalıştır")
+                        .on_ok(move |_, window, cx| {
+                            let all = all.clone();
+                            view.update(cx, |this, cx| {
+                                this.write_confirmed = true;
+                                this.execute(all, window, cx);
+                                this.write_confirmed = false;
+                            });
+                            true
+                        })
+                });
+                return;
             }
         }
         let db = AppState::db(cx);
