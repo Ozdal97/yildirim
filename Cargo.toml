@@ -1,0 +1,75 @@
+[package]
+name = "yildirim"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Yıldırım — veritabanı istemcisi + çok dilli IDE (DataGrip + PhpStorm + WebStorm + GoLand), saf Rust"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Ozdal97/yildirim"
+keywords = ["database", "ide", "editor", "gpui", "sql"]
+categories = ["development-tools", "database"]
+
+[[bin]]
+name = "yildirim"
+path = "src/main.rs"
+
+[dependencies]
+gpui-kit = { version = "0.12", features = [
+    "tree-sitter-go",
+    "tree-sitter-php",
+    "tree-sitter-javascript",
+    "tree-sitter-typescript",
+    "tree-sitter-tsx",
+    "tree-sitter-sql",
+    "tree-sitter-rust",
+    "tree-sitter-html",
+    "tree-sitter-css",
+    "tree-sitter-yaml",
+    "tree-sitter-markdown",
+    "tree-sitter-python",
+    "tree-sitter-toml",
+    "tree-sitter-bash",
+] }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "fs"] }
+futures = "0.3"
+tokio-postgres = "0.7"
+postgres-native-tls = "0.5"
+native-tls = "0.2"
+mysql_async = { version = "0.37", features = ["native-tls-tls"] }
+rusqlite = { version = "0.43", features = ["bundled", "column_decltype"] }
+fallible-iterator = "0.3"
+sqlformat = "0.5"
+redis = { version = "1.8", features = ["tokio-comp", "tokio-native-tls-comp"] }
+tiberius = { version = "0.13", default-features = false, features = ["tds80", "rustls", "chrono", "rust_decimal"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
+lsp-types = { version = "0.97", features = ["proposed"] }
+ignore = "0.4"
+regex = "1"
+uuid = { version = "1", features = ["v4"] }
+dirs = "6"
+trash = "5"
+which = "8"
+parking_lot = "0.12"
+image = { version = "0.25", default-features = false, features = ["png"] }
+alacritty_terminal = "0.26"
+socket2 = { version = "0.6", features = ["all"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[features]
+# Geliştirici aracı: otomasyon betiğindeki `snap` adımıyla pencere görüntüsü kaydeder.
+snapshot = ["gpui-kit/test-support"]
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
