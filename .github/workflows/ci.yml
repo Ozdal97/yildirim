@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple Silicon)
+            os: macos-14
+          - name: Windows
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # rust-toolchain.toml dosyasındaki sürüm otomatik kurulur.
+      - name: Rust araç zinciri
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Testler (veritabanı sunucusu gerektirmeyenler)
+        run: cargo test --locked
+
+      - name: Sürüm derlemesi
+        run: cargo build --release --locked
+
+      - name: macOS paketi (.app + .dmg)
+        if: runner.os == 'macOS'
+        run: script/bundle-macos.sh --dmg
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: Yildirim-macOS
+          path: dist/*.dmg
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: Yildirim-Windows
+          path: target/release/yildirim.exe
+
+  integration:
+    name: Veritabanı entegrasyon testleri
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: yildirim, POSTGRES_DB: testdb }
+        ports: ["55432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ROOT_PASSWORD: yildirim, MYSQL_DATABASE: testdb }
+        ports: ["53306:3306"]
+        options: --health-cmd "mysqladmin ping -pyildirim" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:8
+        ports: ["56379:6379"]
+      rabbitmq:
+        image: rabbitmq:3-management
+        ports: ["55672:15672"]
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env: { ACCEPT_EULA: "Y", MSSQL_SA_PASSWORD: "Yildirim!2026" }
+        ports: ["51433:1433"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: GPUI için sistem kütüphaneleri
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libvulkan-dev libxcb1-dev libfontconfig-dev libssl-dev
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - name: Sunucuların açılmasını bekle
+        run: sleep 25
+      - name: Entegrasyon testleri
+        run: cargo test --locked db::
+        env:
+          YILDIRIM_IT: "1"
