@@ -85,6 +85,6 @@ jobs:
       - name: Sunucuların açılmasını bekle
         run: sleep 25
       - name: Entegrasyon testleri
-        run: cargo test --locked db::
+        run: cargo test --locked "db::"
         env:
           YILDIRIM_IT: "1"
