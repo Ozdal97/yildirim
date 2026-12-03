@@ -1215,6 +1215,20 @@ impl DbPanel {
                 .size_3()
                 .text_color(theme.muted_foreground)
         });
+        let ssh_badge = conn_cfg
+            .as_ref()
+            .filter(|c| c.ssh.as_ref().is_some_and(|s| s.is_set()))
+            .map(|_| {
+                div()
+                    .flex_shrink_0()
+                    .px_1()
+                    .rounded(px(3.))
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .border_1()
+                    .border_color(theme.border)
+                    .child("SSH")
+            });
 
         ListItem::new(ix)
             .w_full()
@@ -1235,6 +1249,7 @@ impl DbPanel {
                     )
                     .children(env_badge)
                     .children(lock)
+                    .children(ssh_badge)
                     .children(connected_dot.map(|c| div().size(px(6.)).rounded_full().bg(c)))
                     .children(detail.map(|d| {
                         div()

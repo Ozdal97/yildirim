@@ -13,6 +13,7 @@ pub mod rabbitmq;
 pub mod redis;
 pub mod split;
 mod sqlite;
+pub mod ssh;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -324,6 +325,8 @@ pub struct ConnectionConfig {
     pub environment: Environment,
     /// Gezgindeki klasör (genellikle proje adı).
     pub group: Option<String>,
+    /// Sunucuya SSH üzerinden erişim (tünel / uzak SQLite).
+    pub ssh: Option<ssh::SshConfig>,
     /// `projeler/*.json` dosyasından içe aktarıldıysa o dosya (ayar dosyasına yazılmaz).
     #[serde(skip)]
     pub imported_from: Option<std::path::PathBuf>,
@@ -344,6 +347,7 @@ impl Default for ConnectionConfig {
             read_only: false,
             environment: Environment::Unspecified,
             group: None,
+            ssh: None,
             imported_from: None,
         }
     }
@@ -427,10 +431,42 @@ pub enum Session {
     Redis(redis::RedisSession),
     MsSql(mssql::MsSession),
     RabbitMq(rabbitmq::RabbitSession),
+    /// Sunucudaki SQLite dosyası (SSH üzerinden, salt okunur).
+    SqliteRemote(ssh::RemoteSqlite),
 }
 
 impl Session {
     pub async fn connect(cfg: &ConnectionConfig, database: Option<&str>) -> Result<Session> {
+        let ssh = cfg.ssh.clone().filter(|s| s.is_set());
+        if let Some(ssh) = &ssh {
+            if cfg.driver == Driver::Sqlite {
+                // Sunucudaki dosya SSH üzerinden, her zaman salt okunur açılır.
+                let fut = ssh::RemoteSqlite::open(ssh, &cfg.database);
+                return Ok(Session::SqliteRemote(
+                    tokio::time::timeout(Duration::from_secs(30), fut)
+                        .await
+                        .map_err(|_| anyhow!("SSH bağlantısı zaman aşımına uğradı"))??,
+                ));
+            }
+            let target_host = if cfg.host.trim().is_empty() {
+                "127.0.0.1".to_string()
+            } else {
+                cfg.host.trim().to_string()
+            };
+            let target_port = if cfg.port == 0 {
+                cfg.driver.default_port()
+            } else {
+                cfg.port
+            };
+            let tunnel = ssh::open_tunnel(ssh, &target_host, target_port).await?;
+            let mut local = cfg.clone();
+            local.host = "127.0.0.1".into();
+            local.port = tunnel.local_port;
+            local.ssh = None;
+            let mut session = Box::pin(Self::connect(&local, database)).await?;
+            session.attach_tunnel(tunnel);
+            return Ok(session);
+        }
         let fut = async {
             Ok::<_, anyhow::Error>(match cfg.driver {
                 Driver::Postgres => {
@@ -466,7 +502,7 @@ impl Session {
         match self {
             Session::Postgres(_) => Driver::Postgres,
             Session::MySql(_) => Driver::MySql,
-            Session::Sqlite(_) => Driver::Sqlite,
+            Session::Sqlite(_) | Session::SqliteRemote(_) => Driver::Sqlite,
             Session::Redis(_) => Driver::Redis,
             Session::MsSql(_) => Driver::MsSql,
             Session::RabbitMq(_) => Driver::RabbitMq,
@@ -479,8 +515,20 @@ impl Session {
             Session::MySql(s) => s.is_broken(),
             Session::MsSql(s) => s.is_broken(),
             Session::Redis(s) => s.is_broken(),
-            Session::Sqlite(_) | Session::RabbitMq(_) => false,
+            Session::Sqlite(_) | Session::RabbitMq(_) | Session::SqliteRemote(_) => false,
         }
+    }
+
+    fn attach_tunnel(&mut self, tunnel: ssh::Tunnel) {
+        let slot = match self {
+            Session::Postgres(s) => &mut s.tunnel,
+            Session::MySql(s) => &mut s.tunnel,
+            Session::MsSql(s) => &mut s.tunnel,
+            Session::Redis(s) => &mut s.tunnel,
+            Session::RabbitMq(s) => &mut s.tunnel,
+            Session::Sqlite(_) | Session::SqliteRemote(_) => return,
+        };
+        *slot = Some(tunnel);
     }
 
     /// Bağlantıyı sunucuya haber vererek kapatır (PostgreSQL ve diğerleri düşürülünce kapanır).
@@ -501,6 +549,7 @@ impl Session {
             Session::Redis(s) => s.execute(sql, max_rows).await,
             Session::MsSql(s) => s.execute(sql, max_rows).await,
             Session::RabbitMq(s) => s.execute(sql, max_rows).await,
+            Session::SqliteRemote(s) => s.execute(sql, max_rows).await,
         }
     }
 
@@ -528,6 +577,7 @@ impl Session {
                 "SQL Server sorguları için iptal henüz desteklenmiyor"
             )),
             Session::RabbitMq(_) => Err(anyhow!("RabbitMQ istekleri iptal edilemez")),
+            Session::SqliteRemote(_) => Err(anyhow!("Uzak SQLite sorguları iptal edilemez")),
         }
     }
 

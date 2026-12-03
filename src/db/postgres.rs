@@ -16,6 +16,8 @@ pub struct PgSession {
     client: Client,
     cancel_token: CancelToken,
     tls: MakeTlsConnector,
+    /// SSH tüneli kullanılıyorsa oturumla birlikte yaşar.
+    pub(crate) tunnel: Option<super::ssh::Tunnel>,
 }
 
 impl PgSession {
@@ -68,6 +70,7 @@ impl PgSession {
             client,
             cancel_token,
             tls,
+            tunnel: None,
         })
     }
 

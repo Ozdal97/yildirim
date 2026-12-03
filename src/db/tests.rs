@@ -616,3 +616,116 @@ fn lifecycle_and_read_only() {
         assert_eq!(manager.open_count().await, 0);
     });
 }
+
+/// SSH tüneli ve uzak SQLite. `YILDIRIM_SSH_KEY=<test anahtarı>` ile; sshd 127.0.0.1:52222'de,
+/// PostgreSQL yalnızca sshd'nin iç ağında (`yildirim-test-pg:5432`) olmalı.
+#[test]
+fn ssh_tunnel_and_remote_sqlite() {
+    let Ok(key) = std::env::var("YILDIRIM_SSH_KEY") else {
+        return;
+    };
+    let ssh = ssh::SshConfig {
+        host: "127.0.0.1".into(),
+        port: 52222,
+        user: "root".into(),
+        key_path: key,
+        sqlite_command: String::new(),
+    };
+    run(async {
+        // PostgreSQL: dışarıdan erişilemeyen sunucuya tünelle bağlan.
+        let cfg = ConnectionConfig {
+            driver: Driver::Postgres,
+            host: "yildirim-test-pg".into(),
+            port: 5432,
+            user: "postgres".into(),
+            password: "gizli".into(),
+            database: "canli".into(),
+            ssl: SslMode::Disable,
+            environment: Environment::Prod,
+            read_only: true,
+            ssh: Some(ssh.clone()),
+            ..Default::default()
+        };
+        let version = test_connection(&cfg).await.unwrap();
+        assert!(version.contains("PostgreSQL"), "{version}");
+        let manager = DbManager::default();
+        let s = manager.session(&cfg, None, "meta").await.unwrap();
+        let r = s.query("SELECT current_database()").await.unwrap();
+        assert_eq!(r.rows[0][0].as_deref(), Some("canli"));
+        let err = s
+            .execute("CREATE TABLE x (id int)", 0)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("read-only"), "{err}");
+        let dbs = s.list_databases().await.unwrap();
+        assert!(dbs.contains(&"canli".to_string()));
+        drop(s);
+        manager.close_all().await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let ps = std::process::Command::new("ps")
+            .args(["-axo", "comm=,args="])
+            .output()
+            .unwrap();
+        let leftover = String::from_utf8_lossy(&ps.stdout)
+            .lines()
+            .filter(|l| {
+                l.split_whitespace()
+                    .next()
+                    .is_some_and(|c| c.ends_with("ssh"))
+                    && l.contains("-L 127.0.0.1:")
+            })
+            .count();
+        assert_eq!(leftover, 0, "tünel süreci kapanmalı");
+
+        // Uzak SQLite: sunucudaki dosyayı salt okunur oku.
+        let lite = ConnectionConfig {
+            driver: Driver::Sqlite,
+            database: "/opt/app/veri.db".into(),
+            environment: Environment::Prod,
+            ssh: Some(ssh.clone()),
+            ..Default::default()
+        };
+        let s = Session::connect(&lite, None).await.unwrap();
+        let rows = s
+            .query("SELECT id, ad FROM kullanici ORDER BY id")
+            .await
+            .unwrap();
+        assert_eq!(
+            rows.columns
+                .iter()
+                .map(|c| c.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["id", "ad"]
+        );
+        assert_eq!(rows.rows[0][1].as_deref(), Some("Ayşe"));
+        let objects = s.list_objects("main").await.unwrap();
+        assert!(objects.iter().any(|o| o.name == "kullanici"));
+        let details = s.table_details("main", "kullanici").await.unwrap();
+        assert_eq!(details.primary_key(), vec!["id".to_string()]);
+        let err = s
+            .execute("DELETE FROM kullanici", 0)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("readonly")
+                || err.contains("read-only")
+                || err.contains("attempt to write"),
+            "{err}"
+        );
+
+        // Erişilemeyen sunucu anlaşılır bir hata vermeli.
+        let mut bad = cfg.clone();
+        bad.ssh = Some(ssh::SshConfig {
+            port: 52999,
+            ..ssh.clone()
+        });
+        let err = Session::connect(&bad, None)
+            .await
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(err.contains("SSH tüneli açılamadı"), "{err}");
+    });
+}

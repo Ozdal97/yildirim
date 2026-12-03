@@ -15,6 +15,8 @@ pub struct MySession {
     opts: Opts,
     connection_id: u32,
     broken: AtomicBool,
+    /// SSH tüneli kullanılıyorsa oturumla birlikte yaşar.
+    pub(crate) tunnel: Option<super::ssh::Tunnel>,
 }
 
 impl MySession {
@@ -63,6 +65,7 @@ impl MySession {
             opts,
             connection_id,
             broken: AtomicBool::new(false),
+            tunnel: None,
         })
     }
 

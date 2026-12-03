@@ -29,6 +29,8 @@ pub struct RabbitSession {
     user: String,
     password: String,
     pub vhost: String,
+    /// SSH tüneli kullanılıyorsa oturumla birlikte yaşar.
+    pub(crate) tunnel: Option<super::ssh::Tunnel>,
 }
 
 pub const COMMANDS: &[(&str, &str)] = &[
@@ -149,6 +151,7 @@ impl RabbitSession {
                 cfg.password.clone()
             },
             vhost,
+            tunnel: None,
         };
         session.get_json("/overview").await.map_err(|e| {
             anyhow!("{e}\nNot: Yıldırım RabbitMQ'ya yönetim API'si (varsayılan port 15672) üzerinden bağlanır.")

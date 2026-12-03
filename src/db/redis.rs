@@ -15,6 +15,8 @@ pub struct RedisSession {
     conn: MultiplexedConnection,
     pub db: i64,
     broken: std::sync::atomic::AtomicBool,
+    /// SSH tüneli kullanılıyorsa oturumla birlikte yaşar.
+    pub(crate) tunnel: Option<super::ssh::Tunnel>,
 }
 
 impl RedisSession {
@@ -55,6 +57,7 @@ impl RedisSession {
             conn,
             db,
             broken: Default::default(),
+            tunnel: None,
         })
     }
 

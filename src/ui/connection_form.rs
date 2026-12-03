@@ -33,6 +33,12 @@ pub struct ConnectionForm {
     password: Entity<InputState>,
     database: Entity<InputState>,
     group: Entity<InputState>,
+    ssh_enabled: bool,
+    ssh_host: Entity<InputState>,
+    ssh_user: Entity<InputState>,
+    ssh_port: Entity<InputState>,
+    ssh_key: Entity<InputState>,
+    ssh_sqlite: Entity<InputState>,
     environment: Environment,
     read_only: bool,
     testing: bool,
@@ -79,6 +85,31 @@ impl ConnectionForm {
         });
         let database = input(cfg.database.clone(), "", window, cx);
         let group = input(cfg.group.clone().unwrap_or_default(), "ör. Mağaza", window, cx);
+        let ssh = cfg.ssh.clone().unwrap_or_default();
+        let ssh_host = input(
+            ssh.host.clone(),
+            "ör. sunucum (~/.ssh/config) veya 1.2.3.4",
+            window,
+            cx,
+        );
+        let ssh_user = input(ssh.user.clone(), "(ssh yapılandırmasından)", window, cx);
+        let ssh_port = input(
+            if ssh.port == 0 {
+                String::new()
+            } else {
+                ssh.port.to_string()
+            },
+            "22",
+            window,
+            cx,
+        );
+        let ssh_key = input(
+            ssh.key_path.clone(),
+            "~/.ssh/id_ed25519 (boşsa ssh-agent)",
+            window,
+            cx,
+        );
+        let ssh_sqlite = input(ssh.sqlite_command.clone(), "sqlite3", window, cx);
         let mut form = Self {
             id: cfg.id.clone(),
             is_new,
@@ -91,6 +122,12 @@ impl ConnectionForm {
             password,
             database,
             group,
+            ssh_enabled: cfg.ssh.as_ref().is_some_and(|s| s.is_set()),
+            ssh_host,
+            ssh_user,
+            ssh_port,
+            ssh_key,
+            ssh_sqlite,
             environment: cfg.environment,
             read_only: cfg.read_only,
             testing: false,
@@ -157,6 +194,15 @@ impl ConnectionForm {
             read_only: self.read_only,
             environment: self.environment,
             group: Some(value(&self.group).trim().to_string()).filter(|g| !g.is_empty()),
+            ssh: (self.ssh_enabled && !value(&self.ssh_host).trim().is_empty()).then(|| {
+                crate::db::ssh::SshConfig {
+                    host: value(&self.ssh_host).trim().to_string(),
+                    port: value(&self.ssh_port).trim().parse().unwrap_or(0),
+                    user: value(&self.ssh_user).trim().to_string(),
+                    key_path: value(&self.ssh_key).trim().to_string(),
+                    sqlite_command: value(&self.ssh_sqlite).trim().to_string(),
+                }
+            }),
             imported_from: None,
         }
     }
@@ -343,6 +389,54 @@ impl Render for ConnectionForm {
                         .col_span(2)
                         .child(ssl_buttons),
                 );
+        }
+
+        let ssh_enabled = self.ssh_enabled;
+        form = form.child(
+            Field::new().label_indent(false).col_span(2).child(
+                gpui_kit::component::switch::Switch::new("ssh-enabled")
+                    .label(if is_file {
+                        "Sunucudaki dosyaya SSH ile eriş (salt okunur)"
+                    } else {
+                        "SSH tüneli üzerinden bağlan"
+                    })
+                    .checked(ssh_enabled)
+                    .on_change(cx.listener(|this, value: &bool, _, cx| {
+                        this.ssh_enabled = *value;
+                        cx.notify();
+                    })),
+            ),
+        );
+        if ssh_enabled {
+            form = form
+                .child(
+                    Field::new()
+                        .label("SSH sunucusu")
+                        .child(Input::new(&self.ssh_host)),
+                )
+                .child(
+                    Field::new()
+                        .label("SSH kullanıcısı")
+                        .child(Input::new(&self.ssh_user)),
+                )
+                .child(
+                    Field::new()
+                        .label("SSH portu")
+                        .child(Input::new(&self.ssh_port)),
+                )
+                .child(
+                    Field::new()
+                        .label("Anahtar dosyası")
+                        .child(Input::new(&self.ssh_key)),
+                );
+            if is_file {
+                form = form.child(
+                    Field::new()
+                        .label("Sunucudaki sqlite komutu")
+                        .col_span(2)
+                        .child(Input::new(&self.ssh_sqlite)),
+                );
+            }
         }
 
         let status = match (&self.testing, &self.test_result) {

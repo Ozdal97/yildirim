@@ -14,6 +14,8 @@ use super::{ConnectionConfig, QueryResult, ResultColumn, SslMode, bytes_to_hex};
 pub struct MsSession {
     client: tokio::sync::Mutex<Option<Client<Compat<TcpStream>>>>,
     broken: AtomicBool,
+    /// SSH tüneli kullanılıyorsa oturumla birlikte yaşar.
+    pub(crate) tunnel: Option<super::ssh::Tunnel>,
 }
 
 impl MsSession {
@@ -56,6 +58,7 @@ impl MsSession {
         Ok(Self {
             client: tokio::sync::Mutex::new(Some(client)),
             broken: AtomicBool::new(false),
+            tunnel: None,
         })
     }
 

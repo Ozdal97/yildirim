@@ -73,11 +73,22 @@ Projeler arayüzden (bağlantı formundaki *Proje* ve *Ortam* alanları) ya da `
 
 `driver`: `Postgres`, `MySql`, `MsSql`, `Sqlite`, `Redis`, `RabbitMq` · `environment`: `local`, `test`, `prod` · `ssl`: `Disable`, `Prefer`, `Require`. Prod bağlantılar `"read_only": false` yazılmadıkça salt okunurdur.
 
+**SSH üzerinden erişim.** Yalnızca sunucu üzerinden erişilebilen (bastion, iç ağ, `127.0.0.1`'e bağlı) veritabanları için bağlantıya `ssh` ekleyin. Sistemin `ssh` istemcisi kullanıldığı için `~/.ssh/config` takma adları, anahtarlar ve ssh-agent olduğu gibi çalışır:
+
+```json
+{ "name": "Mağaza canlı", "environment": "prod", "driver": "MySql",
+  "host": "127.0.0.1", "port": 3306, "user": "…", "password": "…", "database": "magaza",
+  "ssh": { "host": "magaza-sunucu", "user": "deploy", "key_path": "~/.ssh/id_ed25519" } }
+```
+
+`host`/`port`, SSH sunucusundan görülen veritabanı adresidir. **SQLite + `ssh`**: `database` sunucudaki dosya yoludur; sorgular sunucuda `sqlite3 -readonly` ile çalışır, hiçbir şey yazılamaz (başka bir komut için `"sqlite_command"`). SSH etkileşimsizdir (`BatchMode`); anahtar parolalıysa ssh-agent'a ekleyin, yeni sunucuları bir kez terminalden `ssh <sunucu>` ile onaylayın.
+
 ### Canlı sunucu güvenliği
 
 - **Salt okunur mod:** PostgreSQL ve MySQL'de oturum sunucu tarafında salt okunur açılır; ayrıca tüm sürücülerde yazma ifadeleri (`UPDATE`, `DELETE`, `DROP`, `WITH … DELETE`, `EXPLAIN ANALYZE DELETE`, Redis `SET`/`DEL`/`FLUSHDB`, RabbitMQ `purge`/`publish`…) uygulama tarafında engellenir; tablo düzenleme kapanır.
 - **Bağlantı yönetimi:** gezgin/tablo oturumları 10 dakika boşta kalırsa kapatılır; konsol sekmesi kapanınca çalışan sorgu **iptal edilip** bağlantı kapatılır; uygulama kapanırken bağlantılar sunucuya haber verilerek (`COM_QUIT`, `Terminate`) kapatılır.
 - **Kopan bağlantılar:** TCP keepalive (60 sn) açıktır; kopan oturum bir sonraki istekte otomatik yeniden açılır.
+- **SSH tüneli:** oturumla birlikte açılır ve kapanır; arkada süreç bırakmaz. Canlıya bağlanmak için mümkünse yalnız `SELECT` yetkili ayrı bir kullanıcı kullanın.
 - Tablo değişiklikleri önizlenir ve tek bir işlemde (transaction) gönderilir; hata olursa tümü geri alınır.
 
 ### Kod (PhpStorm / WebStorm / GoLand tarafı)
@@ -167,7 +178,7 @@ Ayarlar macOS'ta `~/Library/Application Support/Yildirim`, Windows'ta `%APPDATA%
 ## Bilinen kısıtlar ve yol haritası
 
 - Bağlantı parolaları ayar/proje dosyalarında (yalnızca kullanıcının okuyabileceği izinlerle) saklanır. **Sistem anahtar zincirine (Keychain / Credential Manager) taşınacak — öncelikli.**
-- Henüz yok: git arayüzü (diff/commit), SSH tüneli, hata ayıklayıcı, yeniden adlandırma (rename) refactoring, terminalde fareyle seçim/kopyalama
+- Henüz yok: git arayüzü (diff/commit), hata ayıklayıcı, yeniden adlandırma (rename) refactoring, terminalde fareyle seçim/kopyalama
 - SQL Server ve Redis'te çalışan sorgu iptal edilemiyor
 - Planlanan sürücüler: MongoDB, ClickHouse, Oracle, Kafka
 - Windows derlemesi CI'da üretiliyor, gerçek kullanımda daha fazla test edilmesi gerekiyor
