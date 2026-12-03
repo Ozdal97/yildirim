@@ -18,6 +18,14 @@ fn it_enabled() -> bool {
     std::env::var_os("YILDIRIM_IT").is_some()
 }
 
+/// PostgreSQL'e bağlanan testler aynı anda koşarsa `pg_stat_activity` sayımları
+/// birbirine karışır; bu kilitle sırayla çalışırlar.
+static PG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn pg_lock() -> std::sync::MutexGuard<'static, ()> {
+    PG_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[test]
 fn sqlite_end_to_end() {
     let dir = std::env::temp_dir().join(format!("yildirim-test-{}", uuid::Uuid::new_v4()));
@@ -115,6 +123,7 @@ fn postgres_end_to_end() {
     if !it_enabled() {
         return;
     }
+    let _pg = pg_lock();
     run(async {
         let version = test_connection(&pg_cfg()).await.unwrap();
         assert!(version.contains("PostgreSQL"), "{version}");
@@ -524,13 +533,23 @@ fn lifecycle_and_read_only() {
     if !it_enabled() {
         return;
     }
+    let _pg = pg_lock();
     run(async {
         let observer = Session::connect(&pg_cfg(), None).await.unwrap();
+        // Yalnızca bu testte açılan oturumlar sayılır (önceki testlerden kalanlar karışmasın).
+        let t0 = observer
+            .query("SELECT clock_timestamp()::text")
+            .await
+            .unwrap()
+            .rows[0][0]
+            .clone()
+            .unwrap();
+        let count_sql = format!(
+            "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'Yildirim' \
+             AND pid <> pg_backend_pid() AND backend_start >= '{t0}'::timestamptz"
+        );
         let count_pg = || async {
-            let r = observer
-                .query("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'Yildirim' AND pid <> pg_backend_pid()")
-                .await
-                .unwrap();
+            let r = observer.query(&count_sql).await.unwrap();
             r.rows[0][0].clone().unwrap().parse::<i64>().unwrap()
         };
         let base = count_pg().await;
@@ -624,6 +643,7 @@ fn ssh_tunnel_and_remote_sqlite() {
     let Ok(key) = std::env::var("YILDIRIM_SSH_KEY") else {
         return;
     };
+    let _pg = pg_lock();
     let ssh = ssh::SshConfig {
         host: "127.0.0.1".into(),
         port: 52222,

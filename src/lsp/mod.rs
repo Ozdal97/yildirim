@@ -621,12 +621,18 @@ mod tests {
 
     #[test]
     fn uri_roundtrip_with_turkish_chars() {
-        let p = PathBuf::from("/Users/ali/Desktop/yıldırım/src/main.rs");
-        let uri = path_to_uri(&p);
-        assert!(
-            uri.as_str()
-                .starts_with("file:///Users/ali/Desktop/y%C4%B1")
+        #[cfg(not(windows))]
+        let (p, prefix) = (
+            PathBuf::from("/Users/ali/Desktop/yıldırım/src/main.rs"),
+            "file:///Users/ali/Desktop/y%C4%B1",
         );
+        #[cfg(windows)]
+        let (p, prefix) = (
+            PathBuf::from(r"C:\Users\ali\Desktop\yıldırım\src\main.rs"),
+            "file:///C:/Users/ali/Desktop/y%C4%B1",
+        );
+        let uri = path_to_uri(&p);
+        assert!(uri.as_str().starts_with(prefix), "{}", uri.as_str());
         assert_eq!(uri_to_path(&uri).unwrap(), p);
     }
 }
