@@ -61,9 +61,8 @@ impl PgSession {
 
         let (client, connection) = config.connect(tls.clone()).await.map_err(pg_error)?;
         tokio::spawn(async move {
-            if let Err(err) = connection.await {
-                eprintln!("postgres bağlantısı kapandı: {err}");
-            }
+            // Bağlantı kapanınca (düzgün ya da kopma) görev biter; kopma `is_closed` ile fark edilir.
+            let _ = connection.await;
         });
         let cancel_token = client.cancel_token();
         Ok(Self {

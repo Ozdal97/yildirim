@@ -429,7 +429,11 @@ impl SqlConsole {
         let outcomes = match outcome {
             Ok(o) => o,
             Err(err) => {
-                self.log(format!("Bağlantı hatası: {err:#}"), true);
+                let message = match self.connection(cx) {
+                    Some(cfg) => crate::db::explain_error(&cfg, &format!("{err:#}")),
+                    None => format!("{err:#}"),
+                };
+                self.log(format!("Bağlantı hatası: {message}"), true);
                 self.active_result = 0;
                 cx.emit(ConsoleEvent::Status("Bağlantı hatası".into()));
                 cx.notify();

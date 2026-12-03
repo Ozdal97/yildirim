@@ -10,6 +10,7 @@ extern crate gpui_kit as gpui;
 
 mod actions;
 mod app_state;
+mod check;
 mod config;
 mod db;
 mod env;
@@ -81,6 +82,12 @@ pub fn apply_brand_colors(cx: &mut App) {
 }
 
 fn main() {
+    // `yildirim --kontrol [filtre]`: arayüz açmadan tüm bağlantıları test et.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(pos) = args.iter().position(|a| a == "--kontrol" || a == "--check") {
+        std::process::exit(check::run(args.get(pos + 1).cloned()));
+    }
+
     // Giriş kabuğu PATH'ini arka planda hazırla (gopls, node, php... bulunabilsin).
     std::thread::spawn(|| {
         let _ = env::path_env();

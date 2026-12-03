@@ -173,10 +173,16 @@ impl RabbitSession {
         if let Some(body) = body {
             req = req.json(&body);
         }
-        let resp = req
-            .send()
-            .await
-            .map_err(|e| anyhow!("RabbitMQ'ya ulaşılamadı: {e}"))?;
+        let resp = req.send().await.map_err(|e| {
+            // reqwest asıl nedeni (ör. "Connection refused") alt hata zincirinde tutar.
+            let mut msg = e.to_string();
+            let mut source = std::error::Error::source(&e);
+            while let Some(inner) = source {
+                msg.push_str(&format!(": {inner}"));
+                source = inner.source();
+            }
+            anyhow!("RabbitMQ'ya ulaşılamadı: {msg}")
+        })?;
         let status = resp.status();
         let bytes = resp.bytes().await?;
         if !status.is_success() {

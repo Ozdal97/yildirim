@@ -854,6 +854,70 @@ pub async fn test_connection(cfg: &ConnectionConfig) -> Result<String> {
         .unwrap_or_else(|| "bağlantı başarılı".into()))
 }
 
+/// Bağlantı hatasını ne olduğunu ve ne yapılacağını söyleyen bir açıklamaya çevirir.
+pub fn explain_error(cfg: &ConnectionConfig, err: &str) -> String {
+    let lower = err.to_lowercase();
+    let target = match cfg.driver {
+        Driver::Sqlite => cfg.database.clone(),
+        _ => format!("{}:{}", cfg.host, cfg.port),
+    };
+    let ssh = cfg.ssh.as_ref().filter(|s| s.is_set());
+    let hint = if lower.contains("ssh")
+        && (lower.contains("timed out") || lower.contains("zaman aşımı"))
+    {
+        format!(
+            "SSH sunucusuna ulaşılamıyor ({}). Bu ağdan SSH (22) engelli olabilir ya da VPN gerekli.",
+            ssh.map(|s| s.label()).unwrap_or_default()
+        )
+    } else if lower.contains("anahtarı tanınmıyor")
+        || lower.contains("permission denied (publickey")
+    {
+        if lower.contains("permission denied") {
+            format!(
+                "SSH girişi reddedildi ({}): kullanıcı adı veya anahtar dosyası yanlış.",
+                ssh.map(|s| s.label()).unwrap_or_default()
+            )
+        } else {
+            return err.to_string();
+        }
+    } else if lower.contains("connection refused") {
+        if ssh.is_some() {
+            format!("Tünel açıldı ama sunucu tarafında {target} adresinde veritabanı dinlemiyor.")
+        } else {
+            format!(
+                "Sunucu çalışmıyor: {target} adresinde dinleyen yok (Docker kapsayıcısı kapalı olabilir)."
+            )
+        }
+    } else if lower.contains("password missing") || lower.contains("no password") {
+        "Parola girilmemiş. Bağlantıya sağ tık → Bağlantıyı Düzenle → Parola.".to_string()
+    } else if lower.contains("password authentication failed")
+        || lower.contains("access denied for user")
+        || lower.contains("login failed for user")
+        || lower.contains("(401)")
+        || lower.contains("wrongpass")
+        || lower.contains("invalid username-password")
+    {
+        "Kullanıcı adı veya parola hatalı.".to_string()
+    } else if lower.contains("failed to lookup address")
+        || lower.contains("nodename nor servname")
+        || lower.contains("name or service not known")
+        || lower.contains("no such host")
+    {
+        format!(
+            "Sunucu adı çözülemedi ({}). Şirket ağı/VPN gerekli olabilir.",
+            cfg.host
+        )
+    } else if lower.contains("timed out") || lower.contains("zaman aşımı") {
+        format!("Sunucuya ulaşılamıyor ({target}). VPN ya da güvenlik duvarı engelliyor olabilir.")
+    } else if lower.contains("unable to open database file") {
+        format!("SQLite dosyası bulunamadı: {}", cfg.database)
+    } else {
+        return err.to_string();
+    };
+    let detail: String = err.lines().next().unwrap_or("").chars().take(140).collect();
+    format!("{hint}\n({detail})")
+}
+
 /// Ham bir değeri ekranda gösterilecek tek satırlık metne çevirir.
 pub fn display_cell(value: &Option<String>, max_chars: usize) -> String {
     match value {

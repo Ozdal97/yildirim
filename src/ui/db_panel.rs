@@ -387,6 +387,7 @@ impl DbPanel {
         let Some(cfg) = AppState::connection(cx, &conn_id) else {
             return;
         };
+        let cfg_for_error = cfg.clone();
         let db = AppState::db(cx);
         let driver = cfg.driver;
 
@@ -447,7 +448,9 @@ impl DbPanel {
                     Ok(l) => l,
                     Err(err) => {
                         this.connected.remove(&conn_id);
-                        this.set_error(&id, format!("{err:#}"), cx);
+                        let explained =
+                            crate::db::explain_error(&cfg_for_error, &format!("{err:#}"));
+                        this.set_error(&id, explained, cx);
                         return;
                     }
                 };
